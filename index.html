@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>用語クイズアプリ（情報処理）</title>
+  <style>
+    :root{--bg:#f7f9fc;--card:#fff;--accent:#0b63d4;--muted:#666}
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,'Hiragino Kaku Gothic ProN','Noto Sans JP';background:var(--bg);color:#111}
+    .wrap{max-width:900px;margin:18px auto;padding:16px}
+    header{display:flex;align-items:center;gap:12px}
+    h1{font-size:1.2rem;margin:0}
+    p.lead{color:var(--muted);margin:6px 0 14px;font-size:0.95rem}
+    .card{background:var(--card);border-radius:12px;box-shadow:0 6px 18px rgba(8,20,40,0.06);padding:16px}
+
+    .question-area{margin-top:12px}
+    .qnum{font-weight:700;margin-bottom:8px}
+    .definition{background:#f2f6fb;border-radius:8px;padding:12px;margin-bottom:12px;color:#03396b}
+    .choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .choice{padding:12px;border-radius:10px;border:1px solid #e6eef9;background:white;cursor:pointer;user-select:none}
+    .choice:hover{transform:translateY(-2px)}
+    .choice.correct{border-color:green;background:#ecfff0}
+    .choice.wrong{border-color:#d9534f;background:#fff1f0}
+    .footer{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+    button{background:var(--accent);color:#fff;border:0;padding:10px 12px;border-radius:10px;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid #d1e6ff}
+    .small{font-size:0.9rem}
+    .stats{margin-top:12px}
+    .center{text-align:center}
+    @media (max-width:640px){.choices{grid-template-columns:1fr}.wrap{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>用語クイズ（情報処理）</h1>
+    </header>
+    <p class="lead">問題は定義文を見て正しい用語を4択から選びます。初回はランダム10問。終了後、誤答のみ再出題します。</p>
+
+    <div class="card" id="app">
+      <div id="startScreen">
+        <div class="center">
+          <p class="small">問題数：10問（ランダム）</p>
+          <button id="startBtn">テスト開始</button>
+        </div>
+        <hr />
+        <div class="small">
+          <strong>GitHub公開用：</strong>この単一HTMLファイルをそのままリポジトリに入れてGitHub Pagesにデプロイできます。下の「HTMLをダウンロード」ボタンでファイルを取得してください。公開後、公開URLを入力してQRコードを生成できます。
+        </div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="ghost" id="downloadHtml">HTMLをダウンロード</button>
+          <button class="ghost" id="showAllData">用語一覧を表示</button>
+        </div>
+      </div>
+
+      <div id="quizScreen" style="display:none">
+        <div class="qheader">
+          <div class="qnum" id="qnum">問: 1 / 10</div>
+          <div class="center"><small id="progressText"></small></div>
+        </div>
+
+        <div class="question-area">
+          <div class="definition" id="definition">定義文がここに表示されます</div>
+
+          <div class="choices" id="choices"></div>
+        </div>
+
+        <div class="footer">
+          <div><button id="nextBtn" disabled>次へ</button></div>
+          <div><button class="ghost" id="quitBtn">中断して結果へ</button></div>
+          <div style="margin-left:auto" id="timer"></div>
+        </div>
+      </div>
+
+      <div id="resultScreen" style="display:none">
+        <h3>結果</h3>
+        <div class="stats" id="resultStats"></div>
+        <div style="margin-top:8px" id="mistakeList"></div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          <button id="retryMistakes" style="display:none">誤答のみ再挑戦</button>
+          <button id="restart">もう一度（ランダム10問）</button>
+        </div>
+      </div>
+
+      <div id="dataModal" style="display:none;margin-top:12px">
+        <h4>用語一覧</h4>
+        <div id="dataTable" style="max-height:220px;overflow:auto;border:1px solid #eee;padding:8px;border-radius:8px;background:#fff"></div>
+      </div>
+
+      <hr />
+      <div style="margin-top:12px">
+        <label class="small">GitHub Pagesの公開URLを入力してQRコードを作成（例: https://username.github.io/repo）</label>
+        <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">
+          <input id="ghUrl" type="url" placeholder="公開URLを入力" style="flex:1;padding:8px;border-radius:8px;border:1px solid #ddd" />
+          <button id="genQr">QRを生成</button>
+        </div>
+        <div id="qrArea" style="margin-top:10px"></div>
+      </div>
+
+    </div>
+
+    <footer style="margin-top:14px;color:var(--muted);font-size:0.9rem">※このファイルをそのままGitHubリポジトリに入れ、リポジトリのSettings→Pagesでmainブランチを選択するとスマホからアクセスできるようになります。</footer>
+  </div>
+
+  <script>
+    // --- データ: 用語と説明（性能・障害管理：①〜㉑、システムの開発と運用：①〜⑮）
+    const DATA = [
+      {term: '信頼性', def: 'コンピュータシステムに関する評価指標で、信頼性、可用性、保守性、安全性の5項目の英文字の頭文字を組み合わせた用語。'},
+      {term: '可用性', def: 'システムの故障発生が少ないこと。'},
+      {term: '平均故障間隔（MTBF）', def: '一定期間システムが正常に動作できる時間の割合が長いこと。'},
+      {term: '平均修復時間（MTTR）', def: '故障の際の修復時間が短いこと。'},
+      {term: '保守性', def: 'データの矛盾が起きないように、その整合性を維持すること。'},
+      {term: '完全性', def: '不正に情報を持ち出したりすることから守ること。'},
+      {term: '稼働率', def: 'コンピュータシステムが、一定期間内で正常に動作している時間の割合（確率）。'},
+      {term: '平均修理時間', def: 'コンピュータシステムが故障してから復旧し、次に故障するまでの平均時間。'},
+      {term: '平均稼働時間', def: 'コンピュータシステムが稼働してから停止するまでの平均時間。'},
+      {term: 'スループット', def: 'コンピュータシステムや通信回線などが、一定の時間内に処理できる仕事量や伝送できる情報量。'},
+      {term: '応答時間', def: 'コンピュータシステムに処理要求してから、最初の応答が得られるまでの時間。'},
+      {term: 'ターンアラウンドタイム', def: 'ジョブを処理要求してから、すべての結果が得られるまでの時間。'},
+      {term: 'フォールトトレラントシステム', def: '障害や誤りが発生しても、障害箇所を検出して対応できるようにするシステム。'},
+      {term: 'フォールトアボイダンス', def: '事前の管理、運用指導や利用者の教育などで、コンピュータシステムに可能な限り故障や障害が発生しないようにする考え方。'},
+      {term: 'フェールセーフ', def: '故障や誤作動が起きても影響を最小限に止め、安全性を保つしくみ。'},
+      {term: 'フェールソフト', def: '障害が発生した場合でも、システムの一部を停止して、他のシステムは継続して全体のシステム停止を防ぐしくみ。'},
+      {term: 'フールプルーフ', def: '操作を誤っても、システムの安全性と信頼性を保つしくみ。'},
+      {term: 'フェンスポスト', def: 'TCP/IPのコンピュータ・ネットワーク上で直接接続して使用する外部記憶装置のこと。'},
+      {term: 'フォールトトレランス', def: '複数の装置を使用し、複数のディスク装置を並列的に組み合わせて一体化し、全体でデータを管理する仕組み。'},
+      {term: 'RAID', def: '複数のハードディスクに分散して書き込む方式。'},
+      {term: 'ストライピング', def: 'RAIDの構成法の一つで、複数のハードディスクに分散して書き込む方式。'},
+      {term: 'ウォータフォールモデル', def: '比較的な規模を開発に向いており、基本設計、外部設計などいくつかの工程に分割してシステムを開発する手法。原則として前の工程には戻らない。'},
+      {term: 'プロトタイピングモデル', def: '試作に対するユーザの評価をもとに、システムを開発する手法。'},
+      {term: 'スパイラルモデル', def: 'システムを独立性の高い部分ごとに分割し、ユーザの要求やインタフェースの検討などを経て、設計・プログラミング・テストの工程を繰り返してシステムを開発する手法。'},
+      {term: '要件定義', def: 'ユーザの要求が十分満たされ、ユーザからの要件をシステムに反映できるかを判断して決定すること。'},
+      {term: '外部設計', def: 'システム開発において、画面や帳票などを利用者側の視点から設計するシステム開発工程。'},
+      {term: '内部設計', def: 'ソフトウェアのアルゴリズムや出力データなどを詳細に設計する開発工程。'},
+      {term: 'プログラム設計', def: '内部設計で設計したシステムの内部構造を設計する開発工程。'},
+      {term: 'プログラミング', def: 'プログラム設計の結果を受けて、プログラム言語を用いて実際にプログラムを作成（コーディング）する工程。'},
+      {term: '単体テスト', def: '作成したモジュールを一つずつ動作させ、完成されたプログラムの検査を行うこと。'},
+      {term: '結合テスト', def: '個々のプログラム（モジュール）を、仕様書どおりに機能しているかを確認するテスト。'},
+      {term: 'システムテスト', def: '複数のモジュールを結合させ、モジュール間でデータの受け渡しが設計どおりに行われているかを確認するテスト。'},
+      {term: '運用・保守', def: '開発したシステムを、実際の業務で生じた問題点を修正する作業。システムを効率的に稼働させる。'},
+      {term: 'ブラックボックステスト', def: 'プログラムが仕様通り動作しているかを確認するために、プログラムの内部構造には注目しないで、データ入力と出力結果に注目して実施するテスト。'},
+      {term: 'ホワイトボックステスト', def: 'プログラムの内部構造の処理の流れに着目し、プログラムが設計通りに動いているかを確認するテスト。'},
+      {term: 'グラフィックテスト', def: 'システムの画面デザインやレイアウトの整合性を確認するテスト。'}
+    ];
+
+    // ---- ユーティリティ
+    function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+    function pickChoices(correctIdx){
+      const pool = DATA.map((d,i)=>i).filter(i=>i!==correctIdx);
+      shuffle(pool);
+      const picks = pool.slice(0,3).map(i=>DATA[i].term);
+      picks.push(DATA[correctIdx].term);
+      return shuffle(picks);
+    }
+
+    // ---- アプリ状態
+    let currentSet = []; // 問題インデックスの配列（10）
+    let qIndex = 0;
+    let userAnswers = []; // {qIdx, chosen, correct}
+    let mistakeSet = [];
+
+    const startBtn = document.getElementById('startBtn');
+    const startScreen = document.getElementById('startScreen');
+    const quizScreen = document.getElementById('quizScreen');
+    const resultScreen = document.getElementById('resultScreen');
+    const qnumEl = document.getElementById('qnum');
+    const definitionEl = document.getElementById('definition');
+    const choicesEl = document.getElementById('choices');
+    const nextBtn = document.getElementById('nextBtn');
+    const quitBtn = document.getElementById('quitBtn');
+    const resultStats = document.getElementById('resultStats');
+    const mistakeList = document.getElementById('mistakeList');
+    const retryMistakes = document.getElementById('retryMistakes');
+    const restart = document.getElementById('restart');
+    const downloadHtml = document.getElementById('downloadHtml');
+    const showAllData = document.getElementById('showAllData');
+    const dataModal = document.getElementById('dataModal');
+    const dataTable = document.getElementById('dataTable');
+
+    startBtn.addEventListener('click', ()=>{
+      startTest();
+    });
+
+    function startTest(){
+      // ランダムに10問選択
+      const idxs = Array.from(Array(DATA.length).keys());
+      shuffle(idxs);
+      currentSet = idxs.slice(0, Math.min(10, idxs.length));
+      qIndex = 0; userAnswers = []; mistakeSet = [];
+      startScreen.style.display='none'; quizScreen.style.display='block'; resultScreen.style.display='none'; dataModal.style.display='none';
+      renderQuestion();
+    }
+
+    function renderQuestion(){
+      const qIdx = currentSet[qIndex];
+      qnumEl.textContent = `問: ${qIndex+1} / ${currentSet.length}`;
+      definitionEl.textContent = DATA[qIdx].def;
+      const choices = pickChoices(qIdx);
+      choicesEl.innerHTML='';
+      choices.forEach(c=>{
+        const btn = document.createElement('div'); btn.className='choice'; btn.tabIndex=0; btn.textContent=c;
+        btn.addEventListener('click', ()=>selectChoice(btn, qIdx));
+        choicesEl.appendChild(btn);
+      });
+      nextBtn.disabled = true;
+    }
+
+    function selectChoice(btn, qIdx){
+      // 既に回答済みなら無視
+      if(nextBtn.disabled===false && btn.classList.contains('selected')) return;
+      // マーク選択
+      Array.from(choicesEl.children).forEach(ch=>{ch.classList.remove('selected')});
+      btn.classList.add('selected');
+      const chosen = btn.textContent;
+      const correct = DATA[qIdx].term;
+      // すぐに表示（色付け）
+      Array.from(choicesEl.children).forEach(ch=>{
+        ch.classList.remove('correct','wrong');
+        if(ch.textContent===correct) ch.classList.add('correct');
+        if(ch.textContent===chosen && chosen!==correct) ch.classList.add('wrong');
+      });
+      nextBtn.disabled = false;
+
+      // 保存
+      userAnswers[qIndex] = {qIdx, chosen, correct, correctFlag: chosen===correct};
+    }
+
+    nextBtn.addEventListener('click', ()=>{
+      // 保存されてない場合はスキップ
+      const ans = userAnswers[qIndex];
+      if(!ans){alert('選択肢を選んでください');return}
+      if(!ans.correctFlag) mistakeSet.push(ans.qIdx);
+      qIndex++;
+      if(qIndex < currentSet.length) renderQuestion();
+      else finishRound();
+    });
+
+    quitBtn.addEventListener('click', ()=>{
+      finishRound();
+    });
+
+    function finishRound(){
+      quizScreen.style.display='none'; resultScreen.style.display='block';
+      const correctCount = userAnswers.filter(a=>a&&a.correctFlag).length;
+      resultStats.innerHTML = `<p>正答数: <strong>${correctCount}</strong> / ${currentSet.length}（正解率: ${(correctCount/currentSet.length*100).toFixed(1)}%）</p>`;
+      // 誤答一覧
+      const mistakes = userAnswers.filter(a=>a && !a.correctFlag);
+      if(mistakes.length===0){
+        mistakeList.innerHTML = '<p>おめでとうございます。すべて正解でした！</p>';
+        retryMistakes.style.display='none';
+      } else {
+        mistakeList.innerHTML = '<p>誤答一覧：</p>' + mistakes.map(m=>`<div style="padding:6px;border-bottom:1px solid #f0f0f0">定義: ${DATA[m.qIdx].def}<br>あなたの回答: <strong>${m.chosen}</strong> 正解: <strong>${m.correct}</strong></div>`).join('');
+        retryMistakes.style.display='inline-block';
+      }
+    }
+
+    retryMistakes.addEventListener('click', ()=>{
+      if(mistakeSet.length===0) return;
+      // 誤答のみで再挑戦
+      currentSet = Array.from(new Set(mistakeSet));
+      qIndex = 0; userAnswers = []; mistakeSet = [];
+      startScreen.style.display='none'; quizScreen.style.display='block'; resultScreen.style.display='none';
+      renderQuestion();
+    });
+
+    restart.addEventListener('click', ()=>{
+      startScreen.style.display='block'; quizScreen.style.display='none'; resultScreen.style.display='none'; dataModal.style.display='none';
+    });
+
+    // ダウンロード（この単一HTMLファイルをダウンロード）
+    downloadHtml.addEventListener('click', ()=>{
+      const blob = new Blob([document.documentElement.outerHTML], {type: 'text/html;charset=utf-8'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href=url; a.download = 'term-quiz.html'; document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    showAllData.addEventListener('click', ()=>{
+      dataModal.style.display = dataModal.style.display === 'none' ? 'block' : 'none';
+      if(dataModal.style.display==='block') renderDataTable();
+    });
+
+    function renderDataTable(){
+      dataTable.innerHTML = DATA.map((d,i)=>`<div style="padding:6px;border-bottom:1px solid #f8f8f8"><strong>${i+1}. ${d.term}</strong><div style="color:#444;margin-top:4px">${d.def}</div></div>`).join('');
+    }
+
+    // QR生成
+    document.getElementById('genQr').addEventListener('click', ()=>{
+      const url = document.getElementById('ghUrl').value.trim();
+      const qrArea = document.getElementById('qrArea'); qrArea.innerHTML='';
+      if(!url){qrArea.textContent='URLを入力してください';return}
+      const img = document.createElement('img');
+      img.alt='QR code';
+      img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(url);
+      img.style.border='1px solid #ddd'; img.style.borderRadius='8px';
+      qrArea.appendChild(img);
+      const hint = document.createElement('div'); hint.className='small'; hint.style.marginTop='8px'; hint.textContent = '※QRコードは外部サービス（qrserver）で生成しています。';
+      qrArea.appendChild(hint);
+    });
+
+    // 初期表示用（任意）
+    // renderDataTable();
+
+  </script>
+</body>
+</html>
